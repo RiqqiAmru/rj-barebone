@@ -168,6 +168,9 @@ const SERI_MASTER = {
   "166":"163 TR",
   "167":"163 TR",
   "168":"163 TR",
+  "169":"169 TR",
+  "170":"169 TR",
+  "171":"169 TR",
   };
   
   // Fungsi untuk ambil jenis seri
