@@ -1,22 +1,176 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>screensaver</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Import INSPECT</title>
+<style>
+  body{font-family:system-ui,sans-serif;padding:16px;max-width:600px;margin:0 auto;background:#f8f9fa}
+  .card{background:#fff;padding:16px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:12px}
+  #drop{border:2px dashed #0d6efd;border-radius:12px;padding:32px;text-align:center;color:#0d6efd;cursor:pointer}
+  #drop.drag{background:#e7f1ff}
+  button{width:100%;padding:12px;border:0;border-radius:8px;background:#0d6efd;color:#fff;font-size:16px;cursor:pointer}
+  button:disabled{background:#aaa}
+  #bar{height:12px;background:#eee;border-radius:6px;overflow:hidden;margin:12px 0}
+  #fill{height:100%;width:0%;background:#0d6efd;transition:width .1s}
+  #log{font-size:13px;white-space:pre-wrap;background:#111;color:#0f0;padding:10px;border-radius:8px;max-height:200px;overflow:auto}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+</style>
 </head>
 <body>
-    <canvas id="canvas" style="border: 1px solid black;"></canvas>
-</body>
+
+<h2>Import INSPECT</h2>
+
+<div class="card">
+  <div class="row"><span>Rows in DB:</span><b id="dbCount">-</b></div>
+  <div class="row"><span>Last Import:</span><b id="lastImport">-</b></div>
+  <div class="row"><span>File Size:</span><b id="fileSize">-</b></div>
+</div>
+
+<div class="card">
+  <div id="drop">Tap to choose inspect.txt<br><small>or drag & drop here</small></div>
+  <input type="file" id="fileInput" accept=".txt" hidden>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="status">Ready</div>
+  <br>
+  <button id="importBtn" disabled>Import to IndexedDB</button>
+  <br><br>
+  <button id="clearBtn" style="background:#dc3545">Clear All Data</button>
+</div>
+
+<div class="card"><div id="log">Log...</div></div>
+<a href="index.html">← Back to App</a>
+
+<a href="view.html">→ View Data</a> &nbsp;|&nbsp; <a href="index.html">→ Home</a>
+
+
 <script>
-    const canvas = document.getElementById("canvas");
-    canvas.width = window.innerWidth *98/100;
-    canvas.height = window.innerHeight *97/100;
+const DB_NAME = "MonitorDB";
+const STORE = "inspect";
+let selectedFile = null;
 
-    const ctx = canvas.getContext("2d")
-    ctx.fillStyle = 'orangered';
-    ctx.fillRect(10,10,50,50)
+const $ = id => document.getElementById(id);
+function log(msg){ $("log").textContent += "\n" + msg; $("log").scrollTop = 9999; }
 
+// --- Open DB ---
+function openDB(){
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (db.objectStoreNames.contains(STORE)) {
+  db.deleteObjectStore(STORE);
+}
+      if(!db.objectStoreNames.contains(STORE)){
+        db.createObjectStore(STORE, { keyPath: "id" , autoIncrement:true});
+      }
+      if(!db.objectStoreNames.contains("meta")){
+        db.createObjectStore("meta", { keyPath: "key" });
+      }
+    };
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = e => rej(e.target.error);
+  });
+}
+
+async function refreshStats(){
+  const db = await openDB();
+  const tx = db.transaction([STORE, "meta"], "readonly");
+  const count = await new Promise(r => {
+    const q = tx.objectStore(STORE).count();
+    q.onsuccess = () => r(q.result);
+  });
+  const meta = await new Promise(r => {
+    const q = tx.objectStore("meta").get("lastImport");
+    q.onsuccess = () => r(q.result?.value || "-");
+  });
+  $("dbCount").textContent = count.toLocaleString();
+  $("lastImport").textContent = meta;
+  db.close();
+}
+refreshStats();
+
+// --- File Pick ---
+$("drop").onclick = () => $("fileInput").click();
+$("fileInput").onchange = e => handleFile(e.target.files[0]);
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("drag"); };
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("drag"); handleFile(e.dataTransfer.files[0]); };
+
+function handleFile(f){
+  if(!f) return;
+  selectedFile = f;
+  $("fileSize").textContent = (f.size/1024/1024).toFixed(2) + " MB";
+  $("status").textContent = "Selected: " + f.name;
+  $("importBtn").disabled = false;
+  log("Selected " + f.name);
+}
+
+// --- Import ---
+$("importBtn").onclick = async () => {
+  if(!selectedFile) return;
+  $("importBtn").disabled = true;
+  $("status").textContent = "Reading file...";
+  const text = await selectedFile.text();
+  const lines = text.split(/\r?\n/).filter(l => l.trim() !== "");
+  log("Parsed " + lines.length.toLocaleString() + " lines");
+
+  const db = await openDB();
+
+  // 1. Clear old data - because last week changes, we must full replace
+  $("status").textContent = "Clearing old data...";
+  await new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+
+  // 2. Bulk put in batches of 1000 so UI doesn't freeze
+  const BATCH = 1000;
+  for(let i = 0; i < lines.length; i += BATCH){
+    const batch = lines.slice(i, i + BATCH);
+    await new Promise((res, rej) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      for(const line of batch){
+        const cols = line.split("|");
+        // cols[0] = your ID, adjust if your ID is in different column
+        store.put({ cols: cols });
+      }
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+
+    const pct = Math.round(((i + batch.length) / lines.length) * 100);
+    $("fill").style.width = pct + "%";
+    $("status").textContent = `Importing... ${i + batch.length} / ${lines.length} (${pct}%)`;
+    await new Promise(r => setTimeout(r, 0)); // let UI update
+  }
+
+  // 3. Save meta
+  await new Promise((res, rej) => {
+    const tx = db.transaction("meta", "readwrite");
+    tx.objectStore("meta").put({ key: "lastImport", value: new Date().toLocaleString() + " - " + lines.length.toLocaleString() + " rows" });
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+
+  db.close();
+  $("status").textContent = "Done! " + lines.length.toLocaleString() + " rows imported.";
+  log("Done!");
+  refreshStats();
+  $("importBtn").disabled = false;
+};
+
+$("clearBtn").onclick = async () => {
+  if(!confirm("Clear all INSPECT data?")) return;
+  const db = await openDB();
+  await new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+  db.close();
+  refreshStats();
+  log("Cleared");
+};
 </script>
+</body>
 </html>
