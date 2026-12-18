@@ -51,8 +51,7 @@ function saveData(pallet, gulungan) {
       // ✅ 1. NO GUL kosong / 0 / x
       if (
         !gulungan.noGul ||
-        gulungan.noGul === "0" ||
-        gulungan.noGul.toLowerCase() === "x"
+        gulungan.noGul === "0" 
       ) {
         gulungan.errors.push({
           type: "NO_GUL",
@@ -151,38 +150,46 @@ async function renderList() {
     const hasError = p.gulungan.some(
       (g) => g.errors && g.errors.length > 0
     );
-
+let t = 0;
     const totals = getTotalPerBenang(pallets);
+    Object.keys(totals).map((key)=>
+     t +=totals[key].panjang)
     const totalContainer = document.getElementById("total-benang");
 
     totalContainer.innerHTML = `
-<h3>Total Per Benang</h3>
-<table style="width:100%; border-collapse: collapse; margin-bottom:12px;">
+
+<table style="width:100%; border-collapse: collapse; margin:12px;">
 <thead>
-<tr style="background:#eee;">
-  <th style="border:1px solid #ccc; padding:6px;">Benang</th>
-  <th style="border:1px solid #ccc; padding:6px;">Total Gulung</th>
-  <th style="border:1px solid #ccc; padding:6px;">Total Panjang</th>
+<tr style="background:#eee;">     
+  <th style="border:1px solid #ccc; ">Benang</th>
+  <th style="border:1px solid #ccc; ">Total Gulung</th>
+  <th style="border:1px solid #ccc; ">Total Panjang</th>
 </tr>
 </thead>
 <tbody>
 ${Object.keys(totals)
+
   .map(
     (key) => `
   <tr>
-    <td style="border:1px solid #ccc; padding:6px;">${key}</td>
-    <td style="border:1px solid #ccc; padding:6px;">${totals[key].gulung}</td>
-    <td style="border:1px solid #ccc; padding:6px;">${totals[key].panjang}</td>
+    <td style="border:1px solid #ccc; ">${key}</td>
+    <td style="border:1px solid #ccc; ">${totals[key].gulung}</td>
+    <td style="border:1px solid #ccc; ">${totals[key].panjang}</td>
   </tr>
 `
   )
   .join("")}
+  <tr>
+    <td ></td>
+    <td ></td>
+    <td style="border:1px solid  #ccc; "><strong>${t}</strong></td>
+  </tr>
 </tbody>
 </table>
 `;
     div.className = "pallet";
     div.innerHTML = `
-  <div class="pallet-header 
+  <div id="${p.pallet.trim()}" class="pallet-header 
 ${hasError ? "pallet-error" : ""} 
 ${p.verifyStatus === "ok" ? "pallet-verified-ok" : ""} 
 ${p.verifyStatus === "error" ? "pallet-verified-error" : ""}" 
@@ -204,14 +211,14 @@ ${p.seriJenis || ""} ${
 </div>
 </strong>
 </div>
-<div class="pallet-body ${isActive ? "show" : "hide"}">
-<table style="width:100%; border-collapse: collapse; margin-top:8px;">
+<div class="pallet-body ${isActive ? "show" : "hide"}" id="body-${p.pallet.trim()}">
+<table style="width:60%; border-collapse: collapse; margin-top:8px;  margin-left:50px">
 <thead>
  <tr style="background:#eee;">
    <th style="border:1px solid #ccc; padding:6px;">No Gul</th>
    <th style="border:1px solid #ccc; padding:6px;">Seri</th>
    <th style="border:1px solid #ccc; padding:6px;">pjg </th>
-   <th style="border:1px solid #ccc; padding:6px;">Aksi</th>
+   <th style="border:1px solid #ccc; padding:6px;"></th>
  </tr>
 </thead>
 <tbody>
@@ -238,17 +245,17 @@ ${p.gulungan
 <tr>
 <!-- NO GUL -->
 <td class="${errNoGul | errManualNo ? "error-cell" : ""} "
-    style="border:1px solid #ccc; padding:6px;"
+    style="border:1px solid #ccc; padding:4px;"
     onmousedown="startHold('${p.pallet}', ${idx}, this)"
     onmouseup="endHold()"
     ontouchstart="startHold('${p.pallet}', ${idx}, this)"
     ontouchend="endHold()">
-    ${g.mark || ""} ${g.noGul} ${errorFlag}
+     ${g.noGul} ${errorFlag}
 </td>
 
 <!-- SERI -->
 <td class="${errSeri | errManualSeri ? "error-cell" : ""}"
-    style="border:1px solid #ccc; padding:6px;"
+    style="border:1px solid #ccc; padding:4px;"
     onmousedown="startManualEdit('${p.pallet}', ${idx}, 'seri')">
     ${g.seri}
 </td>
@@ -256,14 +263,15 @@ ${p.gulungan
 <!-- PANJANG -->
 <td class="${errPjg | errManualPjg ? "error-cell" : ""}"
 onmousedown="startManualEdit('${p.pallet}', ${idx}, 'pjg')"
-    style="border:1px solid #ccc; padding:6px;">
+    style="border:1px solid #ccc; padding:4px;">
     ${g.panjang}
 </td>
+<td style="border:1px solid #ccc; padding:4px;">${g.mark || ""}</td>
 
-<td style="border:1px solid #ccc; padding:6px;">
+<!--<td style="border:1px solid #ccc; ">
   <button onclick="handleEdit('${p.pallet}', ${idx})">edit</button>
   <button onclick="handleDelete('${p.pallet}', ${idx})">Delete</button>
-</td>
+</td>-->
 </tr>
 `;
   })
@@ -286,8 +294,11 @@ z-index:1000;
 <button onclick="applyMark('_')">_</button>
 <button onclick="applyMark('<')"><</button>
 <button onclick="applyMark('a')">a</button>
-<button onclick="deleteMark()">Hapus</button>d
+<button onclick="deleteMark()">none</button>
+<button onclick="handleEdit()">edit</button>
+<button onclick="handleDelete()">delete</button>
 <button onclick="closeMarkPopup()">✕</button>
+
 </div>
 
 
@@ -304,12 +315,12 @@ document
     const data = new FormData(document
       .getElementById("data-form"));
     e.preventDefault();
-    const pallet = document.getElementById("pallet").value.trim();
-    const noGul = document.getElementById("noGul").value.trim();
-    const seri = document.getElementById("seri").value.trim();
+    const pallet = document.getElementById("pallet").value.trim().toUpperCase();
+    const noGul = Number( document.getElementById("noGul").value.trim());
+    const seri = Number(document.getElementById("seri").value.trim());
     const panjang = Number(
       document.getElementById("panjang").value.trim()
-    );
+      );
     const markInput = document.querySelector('input[name="mark2"]:checked').value;
 
     // const markInput = document.getElementById("mark").value;
@@ -324,7 +335,6 @@ document
 
     const gulungan = { noGul, seri, panjang };
     if (markInput) gulungan.mark = markInput; // hanya tambahkan jika ada
-console.log(gulungan, mark);
     try {
       await saveData(pallet, gulungan);
       await detectDuplicateNoGul();
@@ -380,6 +390,8 @@ function deleteGulungan(pallet, index) {
   });
 }
 async function handleEdit(pallet, index) {
+  if(!pallet) pallet = currentPallet; index = currentIndex;
+
   const noGul = prompt("No Gul baru:");
   const seri = prompt("Seri baru:");
   const panjang = Number(prompt("Panjang baru (m):"));
@@ -394,6 +406,7 @@ async function handleEdit(pallet, index) {
 }
 
 async function handleDelete(pallet, index) {
+  if(!pallet) pallet = currentPallet; index = currentIndex;
   if (!confirm("Yakin hapus data ini?")) return;
   try {
     await deleteGulungan(pallet, index);
@@ -528,6 +541,7 @@ function applyMark(mark) {
   };
 }
 function deleteMark() {
+
   if (!currentPallet && currentIndex == null) return;
   const tx = db.transaction("pallets", "readwrite");
   const store = tx.objectStore("pallets");
@@ -703,7 +717,7 @@ function togglePallet(palletName) {
 }
 
 document.getElementById("noGul").addEventListener("input", function () {
-  if (this.value.length >= 4) {
+  if (this.value.length >= 5) {
     document.getElementById("seri").focus();
   }
 });
@@ -763,9 +777,7 @@ function setMark(value) {
   // markInput.focus();
 }
 
-function deleteMark() {
-  document.getElementById("mark").value = "";
-}
+
 
 function showGulError(palletId, idx) {
   getAll().then((pallets) => {
@@ -1064,7 +1076,7 @@ async function startManualEdit(palletId, index, field) {
   const err = gul.errorsManual?.[field];
 
   // buka popup
-  openManualPopup();
+  // openManualPopup();
 
   const infoBox = document.getElementById("manual-info");
   const verifyBtn = document.getElementById("manual-verify-btn");
@@ -1146,3 +1158,32 @@ function groupPallets(pallets) {
 
   return groups;
 }
+
+
+const form2 = document.getElementById('data-form');
+  const radios = form.querySelectorAll('input[type="radio"]');
+
+  radios.forEach(radio => {
+    radio.addEventListener('change', () => {
+      if (radio.value !== '') {
+        form.requestSubmit(); // modern & clean
+      }
+    });
+  });
+
+  function scrollToElement(id) {
+    const element = document.getElementById(id);
+    if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
+document.getElementById("pallet").addEventListener('change',()=>{
+  let palletTitle = document.getElementById("pallet").value.trim().toUpperCase()
+  scrollToElement(palletTitle)
+  let body = document.getElementById(`body-${palletTitle}`)
+  console.log(body,palletTitle)
+
+  body.classList.add('show')
+}
+)
